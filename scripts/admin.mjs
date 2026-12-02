@@ -2,6 +2,7 @@
 // 监听地址：本机 127.0.0.1 + 自动探测的 Tailscale 虚拟地址（tailnet 内设备可访问）
 // 数据全部是文件读写，无数据库；启动：npm run admin
 import { createServer } from 'node:http'
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -14,6 +15,28 @@ const SITE_JSON = path.join(ROOT, 'src', 'site.json')
 const ORDER_JSON = path.join(ROOT, 'src', 'post-order.json')
 const SHOWCASE_ORDER_JSON = path.join(ROOT, 'src', 'showcase-order.json')
 const PORT = Number(process.env.ADMIN_PORT || 5174)
+
+/* ---------- 写操作认证：共享令牌（ADMIN_TOKEN 环境变量） ----------
+ * X-Admin: 1 只是 CSRF 防护（跨站浏览器无法携带自定义头），不是认证——
+ * 任何 tailnet 内的非浏览器客户端都能直接伪造它。真正的鉴权靠这个令牌：
+ * 写操作必须携带 X-Admin-Token: <ADMIN_TOKEN>（或 Authorization: Bearer <ADMIN_TOKEN>），
+ * 未设置 ADMIN_TOKEN 时拒绝一切写操作。 */
+
+const ADMIN_TOKEN = process.env.ADMIN_TOKEN || ''
+
+/** 常数时间比较：先哈希到等长再比，避免长度侧信道 */
+function tokenMatches(provided) {
+  if (!ADMIN_TOKEN || typeof provided !== 'string' || !provided)
+    return false
+  const expected = createHash('sha256').update(ADMIN_TOKEN).digest()
+  const actual = createHash('sha256').update(provided).digest()
+  return timingSafeEqual(expected, actual)
+}
+
+function extractBearer(header) {
+  const m = /^Bearer\s+(.+)$/i.exec(String(header ?? '').trim())
+  return m ? m[1] : ''
+}
 
 /** 自动探测 Tailscale 虚拟地址（适配器名含 tailscale 的第一个非内部 IPv4） */
 function detectTailscaleIP() {
@@ -37,6 +60,14 @@ function detectHosts() {
 }
 
 const HOSTS = detectHosts()
+
+if (!ADMIN_TOKEN) {
+  console.warn('警告：未设置 ADMIN_TOKEN 环境变量，管理面板将拒绝所有写操作。')
+  console.warn('      设置示例（PowerShell）： $env:ADMIN_TOKEN = \'一串足够长的随机字符串\'')
+}
+else {
+  console.log('已启用管理令牌认证（ADMIN_TOKEN）。')
+}
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/
 
@@ -559,11 +590,36 @@ function safeHttpUrl(u) {
   }
 }
 
-/* 变更请求统一带 X-Admin 头（服务端校验；跨站页面无法携带自定义头，被预检拦下） */
+/* 变更请求统一带 X-Admin 头（CSRF 防护）+ X-Admin-Token 令牌（真实认证）。
+ * 令牌首次使用时提示输入，存 localStorage；服务端返回 403 时清掉旧值重输一次再试。 */
+var ADMIN_TOKEN = localStorage.getItem('admin-token') || ''
+
+function ensureToken(force) {
+  if (ADMIN_TOKEN && !force)
+    return ADMIN_TOKEN
+  var t = prompt('请输入管理令牌（服务器 ADMIN_TOKEN 环境变量的值）：')
+  if (t && t.trim()) {
+    ADMIN_TOKEN = t.trim()
+    localStorage.setItem('admin-token', ADMIN_TOKEN)
+  }
+  return ADMIN_TOKEN
+}
+
 function apiFetch(url, opts) {
   opts = opts || {}
-  opts.headers = Object.assign({ 'X-Admin': '1' }, opts.headers || {})
-  return fetch(url, opts)
+  if (!ADMIN_TOKEN)
+    ensureToken()
+  opts.headers = Object.assign({ 'X-Admin': '1', 'X-Admin-Token': ADMIN_TOKEN }, opts.headers || {})
+  return fetch(url, opts).then(function (r) {
+    if (r.status !== 403)
+      return r
+    // 令牌可能未设置/已更换：清掉旧值，重新输入一次再试
+    localStorage.removeItem('admin-token')
+    ADMIN_TOKEN = ''
+    ensureToken(true)
+    opts.headers['X-Admin-Token'] = ADMIN_TOKEN
+    return fetch(url, opts)
+  })
 }
 
 /* ---------- 文章 ---------- */
@@ -889,9 +945,21 @@ async function handler(req, res) {
       return
     }
     const method = req.method || 'GET'
-    if (MUTATING_METHODS.has(method) && req.headers[ADMIN_HEADER] !== '1') {
-      sendJson(res, 403, { error: '缺少 X-Admin 请求头' })
-      return
+    if (MUTATING_METHODS.has(method)) {
+      if (req.headers[ADMIN_HEADER] !== '1') {
+        sendJson(res, 403, { error: '缺少 X-Admin 请求头' })
+        return
+      }
+      // CSRF 头之外，再校验共享令牌（X-Admin-Token 或 Authorization: Bearer）
+      const provided = String(req.headers['x-admin-token'] ?? '') || extractBearer(req.headers.authorization)
+      if (!tokenMatches(provided)) {
+        sendJson(res, 403, {
+          error: ADMIN_TOKEN
+            ? '管理令牌无效或缺失'
+            : '服务端未设置 ADMIN_TOKEN 环境变量，写操作已禁用',
+        })
+        return
+      }
     }
     const url = new URL(req.url || '/', 'http://localhost:' + PORT)
     const parts = url.pathname.split('/').filter(Boolean)

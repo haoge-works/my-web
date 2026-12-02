@@ -31,7 +31,7 @@ const tagCount = computed(() => tagGroups.value.length)
 
     <div v-for="group in tagGroups" :key="group.tag" class="tag-group">
       <h2 class="tags-heading">
-        <RouterLink :to="`/blog?tag=${encodeURIComponent(group.tag)}`">#{{ group.tag }}</RouterLink>
+        <RouterLink :to="`/archives?tag=${encodeURIComponent(group.tag)}`">#{{ group.tag }}</RouterLink>
         <span class="tags-count">{{ group.items.length }}</span>
       </h2>
       <ul class="archive-list">

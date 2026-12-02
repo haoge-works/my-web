@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { posts } from '../posts'
 import { showcases } from '../showcases'
@@ -25,7 +25,7 @@ const inputEl = ref<HTMLInputElement>()
 const activeIdx = ref(0)
 
 /* 构建期索引（gen-feed.mjs 生成 dist/search-index.json），首次打开时惰性拉取 */
-let remoteIndex: SearchEntry[] | null = null
+const remoteIndex = shallowRef<SearchEntry[] | null>(null)
 
 // 索引拉取失败 / 还没拉到时，退化为标题 + 摘要 + 标签搜索（数据本来就在 bundle 里）
 const localEntries = computed<SearchEntry[]>(() => [
@@ -33,16 +33,17 @@ const localEntries = computed<SearchEntry[]>(() => [
   ...showcases.map(s => ({ type: 'case' as const, slug: s.slug, title: s.title, summary: s.summary, tags: s.tags, date: s.date, body: '' })),
 ])
 
-const entries = computed(() => remoteIndex ?? localEntries.value)
+const entries = computed(() => remoteIndex.value ?? localEntries.value)
 
 /* 打开 / 关闭 */
 
 async function openModal() {
   open.value = true
   activeIdx.value = 0
-  if (remoteIndex === null && !indexFailed.value && !loading.value)
+  if (remoteIndex.value === null && !indexFailed.value && !loading.value)
     void loadIndex()
-  // 等 fetch 让出主循环后聚焦（若正在加载则聚焦会打断 v-if 渲染节奏，直接聚焦即可）
+  // v-if 的 DOM 是异步 patch 的，必须等 nextTick 后 ref 才绑定，否则 focus 空跳
+  await nextTick()
   inputEl.value?.focus()
 }
 
@@ -57,7 +58,7 @@ async function loadIndex() {
     const res = await fetch('/search-index.json')
     if (!res.ok)
       throw new Error(String(res.status))
-    remoteIndex = (await res.json()) as SearchEntry[]
+    remoteIndex.value = (await res.json()) as SearchEntry[]
   }
   catch {
     indexFailed.value = true // 退化用本地数据

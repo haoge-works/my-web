@@ -207,8 +207,14 @@ $srcBundle = Join-Path $env:TEMP 'my-web-src.tgz'
 if ($LASTEXITCODE -ne 0) { throw '内容打包失败' }
 & $winScp -o BatchMode=yes $srcBundle "${target}:/tmp/my-web-src.tgz"
 if ($LASTEXITCODE -ne 0) { throw '内容上传失败' }
-& $winSsh -o BatchMode=yes $target "mkdir -p $remoteSrc && rm -rf $remoteSrc/posts $remoteSrc/showcases && tar -xzf /tmp/my-web-src.tgz -C $remoteSrc && rm -f /tmp/my-web-src.tgz && echo SNAPSHOT_OK"
-if ($LASTEXITCODE -ne 0) { throw '内容快照写入失败' }
+# 快照写入改为「staging + 原子替换」：先解压到 blog-src.new，全部成功后才交换目录。
+# 旧逻辑先 rm -rf 再解压，tgz 损坏/解压失败时云端唯一内容备份（posts 不入 git）先被毁。
+& $winSsh -o BatchMode=yes $target ("rm -rf {0}.new && mkdir -p {0}.new && tar -xzf /tmp/my-web-src.tgz -C {0}.new && rm -f /tmp/my-web-src.tgz && rm -rf {0}.old && mv {0} {0}.old && mv {0}.new {0} && rm -rf {0}.old && echo SNAPSHOT_OK" -f $remoteSrc)
+if ($LASTEXITCODE -ne 0) {
+  # 失败时旧备份可能留在 blog-src.old（交换中途断连才会发生），不会先毁后建
+  Write-Host '  内容快照写入失败；若远端存在 blog-src.old 目录即为上一版完整备份，可手动 mv 回来' -ForegroundColor Yellow
+  throw '内容快照写入失败'
+}
 Remove-Item $srcBundle -Force -ErrorAction SilentlyContinue
 
 # ---------- 6/6 验证 ----------
