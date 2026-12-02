@@ -2,6 +2,19 @@
 // 注意：scripts/admin.mjs 与 scripts/gen-feed.mjs 各有独立的 frontmatter 实现，
 // 改这里的解析规则时要按 AGENTS.md 的「三处同步」约定处理。
 
+import { defineAsyncComponent, type Component } from 'vue'
+
+export type ComponentLoader = () => Promise<unknown>
+
+/** 正文组件懒加载：首屏只带元数据，md 编译产物按需拉取独立 chunk */
+export function toAsyncComponent(loader: ComponentLoader): Component {
+  return defineAsyncComponent(async () => {
+    const mod = await loader()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return ((mod as any).default ?? mod) as Component
+  })
+}
+
 export interface MarkdownDoc {
   slug: string
   title: string
@@ -80,17 +93,15 @@ export function httpUrlOrEmpty(value: unknown): string {
   }
 }
 
-/** 两次 glob 的通用组装：slug / frontmatter / 字数统计；decorate 补充集合自有字段，meta 传原始解析结果 */
+/** 组装集合文档：slug / frontmatter / 字数统计；正文组件按需加载；decorate 补充集合自有字段 */
 export function toCollectionDoc<T extends MarkdownDoc>(
   path: string,
-  mod: unknown,
+  loader: ComponentLoader,
   raw: string,
   decorate: (base: MarkdownDoc, meta: Record<string, unknown>) => T,
 ): T {
   const slug = path.split('/').pop()!.replace(/\.md$/, '')
   const meta = parseFrontmatter(raw)
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const component = ((mod as any).default ?? mod) as import('vue').Component
   const { words, minutes } = analyzeBody(raw)
   return decorate(
     {
@@ -102,7 +113,7 @@ export function toCollectionDoc<T extends MarkdownDoc>(
       summary: String(meta.summary ?? ''),
       words,
       minutes,
-      component,
+      component: toAsyncComponent(loader),
     },
     meta,
   )

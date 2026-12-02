@@ -11,6 +11,10 @@ export interface TocItem { id: string; text: string; level: 2 | 3 }
 export function useMarkdownBody(contentKey: WatchSource<unknown>, contentTemplate: Ref<HTMLElement | undefined>) {
   const toc = ref<TocItem[]>([])
   const activeId = ref('')
+  // 滚动高亮用的状态：标题元素引用缓存 + rAF 句柄 + 正文子节点观察器
+  let tocEls: HTMLElement[] = []
+  let rafId = 0
+  let observer: MutationObserver | null = null
 
   function slugify(text: string): string {
     const base = text.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '')
@@ -22,6 +26,7 @@ export function useMarkdownBody(contentKey: WatchSource<unknown>, contentTemplat
       const root = document.querySelector('.markdown-body')
       if (!root || !root.querySelector('h2, h3')) {
         toc.value = []
+        tocEls = []
         return
       }
       const items: TocItem[] = []
@@ -40,6 +45,11 @@ export function useMarkdownBody(contentKey: WatchSource<unknown>, contentTemplat
         items.push({ id, text, level })
       })
       toc.value = items
+      // 元素引用只在这里缓存一次：滚动回调不再逐项 getElementById
+      tocEls = items
+        .map(item => document.getElementById(item.id))
+        .filter((el): el is HTMLElement => el !== null)
+      updateActive()
     })
   }
 
@@ -133,16 +143,25 @@ export function useMarkdownBody(contentKey: WatchSource<unknown>, contentTemplat
     })
   }
 
-  function onScroll(): void {
-    if (!toc.value.length)
+  /** 高亮当前章节：rAF 节流（一帧最多算一次）；标题按文档顺序排列，遇到第一个未过线即停 */
+  function updateActive(): void {
+    rafId = 0
+    if (!tocEls.length)
       return
     let current = ''
-    for (const item of toc.value) {
-      const el = document.getElementById(item.id)
-      if (el && el.getBoundingClientRect().top <= 90)
-        current = item.id
+    for (const el of tocEls) {
+      if (el.getBoundingClientRect().top > 90)
+        break
+      current = el.id
     }
-    activeId.value = current
+    if (activeId.value !== current)
+      activeId.value = current
+  }
+
+  function onScroll(): void {
+    if (rafId)
+      return
+    rafId = requestAnimationFrame(updateActive)
   }
 
   /** 点击目录跳转到对应标题（smooth 已由 html 全局配置） */
@@ -161,10 +180,21 @@ export function useMarkdownBody(contentKey: WatchSource<unknown>, contentTemplat
   onMounted(() => {
     refresh()
     window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onScroll, { passive: true })
+    // 正文组件懒加载：子节点插入后才出现标题/代码块/图片，观察到变化再重建一次
+    const root = contentTemplate.value
+    if (root) {
+      observer = new MutationObserver(() => refresh())
+      observer.observe(root, { childList: true })
+    }
   })
 
   onBeforeUnmount(() => {
     window.removeEventListener('scroll', onScroll)
+    window.removeEventListener('resize', onScroll)
+    if (rafId)
+      cancelAnimationFrame(rafId)
+    observer?.disconnect()
     closeLightbox() // 带着放大的图切页时归位防残留
   })
 

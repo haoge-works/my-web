@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import { httpUrlOrEmpty, toCollectionDoc } from './markdown-meta'
+import { httpUrlOrEmpty, toCollectionDoc, type ComponentLoader } from './markdown-meta'
 import orderJson from './showcase-order.json'
 
 export interface Showcase {
@@ -19,8 +19,8 @@ export interface Showcase {
   component: Component
 }
 
-// 同一份 md 文件：一份编译成可渲染的组件，一份原文用于解析 frontmatter（与 posts.ts 同款两份 glob）
-const componentModules = import.meta.glob('./showcases/*.md', { eager: true })
+// 同一份 md 文件做两次 glob：正文编译产物懒加载（独立 chunk），原文用于解析 frontmatter
+const componentLoaders = import.meta.glob('./showcases/*.md') as Record<string, ComponentLoader>
 const rawModules = import.meta.glob('./showcases/*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 
 const orderIndex = new Map<string, number>(orderJson.map((slug, i) => [slug, i]))
@@ -37,10 +37,10 @@ function orderAwareCompare(a: Showcase, b: Showcase): number {
   return b.date.localeCompare(a.date)
 }
 
-export const showcases: Showcase[] = Object.entries(componentModules)
-  .map(([path, mod]) => {
+export const showcases: Showcase[] = Object.entries(componentLoaders)
+  .map(([path, loader]) => {
     const raw = rawModules[path] ?? ''
-    return toCollectionDoc<Showcase>(path, mod, raw, (base, meta) => ({
+    return toCollectionDoc<Showcase>(path, loader, raw, (base, meta) => ({
       ...base,
       repo: httpUrlOrEmpty(meta.repo),
     }))
