@@ -148,6 +148,16 @@ function slugToPath(slug) {
   return slugToPathIn(POSTS_DIR, slug)
 }
 
+// 路径里的 slug 编码畸形（如 %zz）时给 400，而不是让 URIError 冒成 500
+function decodeSlug(part) {
+  try {
+    return decodeURIComponent(part)
+  }
+  catch {
+    throw httpError(400, 'slug 编码非法')
+  }
+}
+
 function autoSlug(prefix = 'post') {
   const d = new Date()
   const p = n => String(n).padStart(2, '0')
@@ -231,7 +241,7 @@ function normalizePostInput(body) {
     date: /^\d{4}-\d{2}-\d{2}$/.test(String(body.date ?? '')) ? String(body.date) : today(),
     tags,
     summary: typeof body.summary === 'string' ? body.summary.trim() : '',
-    source: typeof body.source === 'string' ? body.source.trim() : '',
+    source: httpUrl(body.source, '转载来源'),
     draft: body.draft === true,
     content: typeof body.content === 'string' ? body.content : '',
   }
@@ -258,9 +268,7 @@ function normalizeShowcaseInput(body) {
   if (!title)
     throw httpError(400, '标题不能为空')
   const tags = toTags(body.tags)
-  const repo = typeof body.repo === 'string' ? body.repo.trim() : ''
-  if (repo && !/^https?:\/\//.test(repo))
-    throw httpError(400, 'repo 必须是 http(s) 链接')
+  const repo = httpUrl(body.repo, '项目仓库')
   return {
     title,
     date: /^\d{4}-\d{2}-\d{2}$/.test(String(body.date ?? '')) ? String(body.date) : today(),
@@ -274,7 +282,7 @@ function normalizeShowcaseInput(body) {
 function normalizeSite(body) {
   const links = Array.isArray(body.links)
     ? body.links
-        .map(l => ({ label: String(l?.label ?? '').trim(), url: String(l?.url ?? '').trim() }))
+        .map(l => ({ label: String(l?.label ?? '').trim(), url: contactUrl(l?.url, '链接 URL') }))
         .filter(l => l.label && l.url)
     : []
   const about = Array.isArray(body.about)
@@ -301,10 +309,73 @@ function sendJson(res, status, data) {
   res.end(JSON.stringify(data))
 }
 
+/* ---------- 安全闸门：Host 白名单 + 变更请求自定义头 ---------- */
+
+// Host 必须命中监听地址白名单。DNS rebinding 时攻击者域名解析到 127.0.0.1，
+// 但浏览器发出的 Host 仍是攻击者域名 → 这里直接 403。localhost/主机名属本机别名。
+const ALLOWED_HOSTS = new Set([
+  ...HOSTS.map(h => h.toLowerCase()),
+  'localhost',
+  '[::1]',
+  os.hostname().toLowerCase(),
+])
+
+function isAllowedHost(hostHeader) {
+  const host = String(hostHeader ?? '').trim().toLowerCase().replace(/:\d+$/, '')
+  return !!host && ALLOWED_HOSTS.has(host)
+}
+
+// 变更请求必须带 X-Admin: 1（面板内 apiFetch 统一加）。跨站页面带自定义头会触发预检，
+// 而本服务不返回任何 CORS 头 → 预检失败、请求不会发出，从而挡住 CSRF 写入。
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+const ADMIN_HEADER = 'x-admin'
+
+// 只接受 http(s) 绝对链接（javascript: 等直接 400）；返回 URL 规范化结果，
+// 顺带把引号/空格百分号编码，避免原始字符串拼进 HTML 属性时逃逸。
+function httpUrl(value, label) {
+  const raw = String(value ?? '').trim()
+  if (!raw)
+    return ''
+  let parsed
+  try {
+    parsed = new URL(raw)
+  }
+  catch {
+    throw httpError(400, label + ' 不是合法链接')
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
+    throw httpError(400, label + ' 只支持 http(s) 链接')
+  return parsed.href
+}
+
+// 联系方式链接额外允许 mailto:（站点信息里的「邮箱」是 mailto），仍拒绝 javascript:/data: 等
+function contactUrl(value, label) {
+  const raw = String(value ?? '').trim()
+  if (!raw)
+    return ''
+  let parsed
+  try {
+    parsed = new URL(raw)
+  }
+  catch {
+    throw httpError(400, label + ' 不是合法链接')
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:' && parsed.protocol !== 'mailto:')
+    throw httpError(400, label + ' 只支持 http(s) 或 mailto 链接')
+  return parsed.href
+}
+
+const MAX_BODY_BYTES = 2 * 1024 * 1024
+
 async function readJsonBody(req) {
   const chunks = []
-  for await (const chunk of req)
+  let size = 0
+  for await (const chunk of req) {
+    size += chunk.length
+    if (size > MAX_BODY_BYTES)
+      throw httpError(413, '请求体超过 2MB 上限')
     chunks.push(chunk)
+  }
   const raw = Buffer.concat(chunks).toString('utf8')
   if (!raw)
     return {}
@@ -468,9 +539,31 @@ function showTab(name) {
 }
 
 function esc(s) {
-  var d = document.createElement('div')
-  d.textContent = s == null ? '' : String(s)
-  return d.innerHTML
+  // 手写转义：textContent→innerHTML 不转义引号，拼进属性（如 href）会逃逸
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+/* 只放行 http(s) 链接：手改的 md 里可能塞了 javascript: 之类，渲染前再兜一层 */
+function safeHttpUrl(u) {
+  try {
+    var p = new URL(String(u))
+    return (p.protocol === 'http:' || p.protocol === 'https:') ? p.href : ''
+  }
+  catch (e) {
+    return ''
+  }
+}
+
+/* 变更请求统一带 X-Admin 头（服务端校验；跨站页面无法携带自定义头，被预检拦下） */
+function apiFetch(url, opts) {
+  opts = opts || {}
+  opts.headers = Object.assign({ 'X-Admin': '1' }, opts.headers || {})
+  return fetch(url, opts)
 }
 
 /* ---------- 文章 ---------- */
@@ -518,7 +611,7 @@ function movePost(index, dir) {
   var tmp = swapped[index]
   swapped[index] = swapped[target]
   swapped[target] = tmp
-  fetch('/api/post-order', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order: swapped.map(function (p) { return p.slug }) }) })
+  apiFetch('/api/post-order', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order: swapped.map(function (p) { return p.slug }) }) })
     .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j } }) })
     .then(function (x) {
       // 成功与否都重新拉列表，保证与磁盘状态一致
@@ -585,8 +678,8 @@ function gatherPost() {
 function savePost() {
   var body = gatherPost()
   var req = currentSlug
-    ? fetch('/api/posts/' + encodeURIComponent(currentSlug), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-    : fetch('/api/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    ? apiFetch('/api/posts/' + encodeURIComponent(currentSlug), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    : apiFetch('/api/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   req.then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j } }) })
     .then(function (x) {
       if (x.ok) { refreshPosts(); return }
@@ -596,7 +689,7 @@ function savePost() {
 
 function removePost(slug) {
   if (!confirm('确定删除文章「' + slug + '」？此操作直接删文件，不可撤销。')) return
-  fetch('/api/posts/' + encodeURIComponent(slug), { method: 'DELETE' })
+  apiFetch('/api/posts/' + encodeURIComponent(slug), { method: 'DELETE' })
     .then(function () { refreshPosts() })
 }
 
@@ -618,7 +711,8 @@ function refreshShowcases() {
       var s = items[i]
       var tagsHtml = ''
       for (var j = 0; j < s.tags.length; j++) tagsHtml += '#' + esc(s.tags[j]) + ' '
-      var repoHtml = s.repo ? '<a href="' + esc(s.repo) + '" target="_blank" rel="noopener noreferrer">' + esc(s.repo.replace(/^https?:\\/\\//, '')) + '</a>' : ''
+      var repoUrl = safeHttpUrl(s.repo)
+      var repoHtml = repoUrl ? '<a href="' + esc(repoUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(repoUrl.replace(/^https?:\\/\\//, '')) + '</a>' : ''
       html += '<tr><td style="white-space:nowrap">'
         + '<button class="mini" onclick="moveShowcase(' + i + ', -1)">▲</button> '
         + '<button class="mini" onclick="moveShowcase(' + i + ', 1)">▼</button>'
@@ -647,7 +741,7 @@ function moveShowcase(index, dir) {
   var tmp = swapped[index]
   swapped[index] = swapped[target]
   swapped[target] = tmp
-  fetch('/api/showcase-order', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order: swapped.map(function (s) { return s.slug }) }) })
+  apiFetch('/api/showcase-order', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order: swapped.map(function (s) { return s.slug }) }) })
     .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j } }) })
     .then(function (x) {
       // 成功与否都重新拉列表，保证与磁盘状态一致
@@ -711,8 +805,8 @@ function gatherShowcase() {
 function saveShowcase() {
   var body = gatherShowcase()
   var req = currentShowcaseSlug
-    ? fetch('/api/showcases/' + encodeURIComponent(currentShowcaseSlug), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-    : fetch('/api/showcases', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    ? apiFetch('/api/showcases/' + encodeURIComponent(currentShowcaseSlug), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    : apiFetch('/api/showcases', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   req.then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j } }) })
     .then(function (x) {
       if (x.ok) { refreshShowcases(); return }
@@ -722,7 +816,7 @@ function saveShowcase() {
 
 function removeShowcase(slug) {
   if (!confirm('确定删除项目「' + slug + '」？此操作直接删文件，不可撤销。')) return
-  fetch('/api/showcases/' + encodeURIComponent(slug), { method: 'DELETE' })
+  apiFetch('/api/showcases/' + encodeURIComponent(slug), { method: 'DELETE' })
     .then(function () { refreshShowcases() })
 }
 
@@ -766,7 +860,7 @@ function saveSite() {
     var inputs = rows[i].querySelectorAll('input')
     links.push({ label: inputs[0].value.trim(), url: inputs[1].value.trim() })
   }
-  fetch('/api/site', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+  apiFetch('/api/site', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
     name: document.getElementById('s-name').value.trim(),
     intro: document.getElementById('s-intro').value.trim(),
     about: about,
@@ -788,13 +882,19 @@ refreshPosts()
 
 /* ---------- 服务器与路由 ---------- */
 
-/* ---------- 服务器与路由 ---------- */
-
 async function handler(req, res) {
   try {
+    if (!isAllowedHost(req.headers.host)) {
+      sendJson(res, 403, { error: 'forbidden host' })
+      return
+    }
+    const method = req.method || 'GET'
+    if (MUTATING_METHODS.has(method) && req.headers[ADMIN_HEADER] !== '1') {
+      sendJson(res, 403, { error: '缺少 X-Admin 请求头' })
+      return
+    }
     const url = new URL(req.url || '/', 'http://localhost:' + PORT)
     const parts = url.pathname.split('/').filter(Boolean)
-    const method = req.method || 'GET'
 
     if (method === 'GET' && url.pathname === '/') {
       res.statusCode = 200
@@ -824,7 +924,7 @@ async function handler(req, res) {
       }
       // /api/posts/<slug>
       if (parts.length === 3) {
-        const slug = decodeURIComponent(parts[2])
+        const slug = decodeSlug(parts[2])
         const file = slugToPath(slug)
         if (method === 'GET') {
           const raw = await fs.readFile(file, 'utf8')
@@ -890,7 +990,7 @@ async function handler(req, res) {
         }
         // /api/showcases/<slug>
         if (parts.length === 3) {
-          const slug = decodeURIComponent(parts[2])
+          const slug = decodeSlug(parts[2])
           const file = slugToPathIn(SHOWCASES_DIR, slug)
           if (method === 'GET') {
             const raw = await fs.readFile(file, 'utf8')
@@ -994,7 +1094,11 @@ async function handler(req, res) {
     sendJson(res, 404, { error: 'not found' })
   }
   catch (err) {
-    sendJson(res, err.status ?? 500, { error: err.message || '服务器内部错误' })
+    const status = err.status ?? 500
+    // 5xx 只回通用文案：fs 错误的 message 含绝对路径，不该暴露给 tailnet 内其它设备
+    if (status >= 500)
+      console.error('[admin] 请求处理失败：', err)
+    sendJson(res, status, { error: status >= 500 ? '服务器内部错误' : (err.message || '请求失败') })
   }
 }
 

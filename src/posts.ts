@@ -1,4 +1,5 @@
 import type { Component } from 'vue'
+import { httpUrlOrEmpty } from './markdown-meta'
 import orderJson from './post-order.json'
 
 export interface Post {
@@ -89,7 +90,7 @@ export const posts: Post[] = (() => {
         updated: String(meta.updated ?? ''),
         tags: toTags(meta.tags),
         summary: String(meta.summary ?? ''),
-        source: String(meta.source ?? ''),
+        source: httpUrlOrEmpty(meta.source),
         words,
         minutes,
         component,

@@ -1,6 +1,6 @@
 import type { Component } from 'vue'
+import { httpUrlOrEmpty, toCollectionDoc } from './markdown-meta'
 import orderJson from './showcase-order.json'
-import { toCollectionDoc } from './markdown-meta'
 
 export interface Showcase {
   slug: string
@@ -42,7 +42,7 @@ export const showcases: Showcase[] = Object.entries(componentModules)
     const raw = rawModules[path] ?? ''
     return toCollectionDoc<Showcase>(path, mod, raw, (base, meta) => ({
       ...base,
-      repo: String(meta.repo ?? ''),
+      repo: httpUrlOrEmpty(meta.repo),
     }))
   })
   // 手动排序优先：清单（src/showcase-order.json）里的项目按清单顺序排最前；

@@ -66,6 +66,20 @@ export function toTags(value: unknown): string[] {
   return []
 }
 
+/** 只放行 http(s) 绝对链接，其余（javascript: 等）一律当空——公网渲染 :href 前兜底 */
+export function httpUrlOrEmpty(value: unknown): string {
+  const raw = String(value ?? '').trim()
+  if (!raw)
+    return ''
+  try {
+    const parsed = new URL(raw)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : ''
+  }
+  catch {
+    return ''
+  }
+}
+
 /** 两次 glob 的通用组装：slug / frontmatter / 字数统计；decorate 补充集合自有字段，meta 传原始解析结果 */
 export function toCollectionDoc<T extends MarkdownDoc>(
   path: string,

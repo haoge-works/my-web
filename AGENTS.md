@@ -48,6 +48,7 @@ npm run preview
   - 标签聚合页 `TagsPage.vue`（路由 `/tags`，导航「标签」）：`posts.ts` 之外的纯派生视图（按标签归组、篇文章数排序），标签标题链接回 `/blog?tag=xxx` 过滤列表。
 
 - 后台服务（`npm run admin` / `npm run dev`）**agent 不驻留**：只在验证需要时临时启动，任务结束立即按端口（5174/5173）杀进程收尾；需要时由用户自己激活。改 `scripts/admin.mjs` 后的重启同理，由用户自己完成。
+- **面板安全闸门**（2026-12 加固）：①所有请求校验 `Host` 必须在监听地址白名单内（127.0.0.1 / Tailscale IP / localhost / 主机名），防 DNS rebinding——**换监听方式（如走 MagicDNS 域名访问）要同步加白名单**；②变更请求（POST/PUT/DELETE）必须带 `X-Admin: 1` 头（面板内 `apiFetch` 统一加），跨站页面带自定义头会触发预检而被拦，挡住 CSRF；③请求体上限 2MB；④`repo`/`source` 只收 http(s)，站点 `links.url` 额外允许 `mailto:`（邮箱），渲染侧 `src/markdown-meta.ts` 的 `httpUrlOrEmpty` 与 `src/site.ts` 再兜一层；⑤5xx 只回通用文案，详细错误进 console。
 
 ## 环境与 git
 
