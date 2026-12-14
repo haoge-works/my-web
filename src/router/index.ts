@@ -6,6 +6,7 @@ const router = createRouter({
     { path: '/', name: 'home', component: () => import('../pages/LatestView.vue') },
     { path: '/blog', name: 'blog', component: () => import('../pages/LatestView.vue') },
     { path: '/projects', name: 'projects', component: () => import('../pages/ProjectsPage.vue') },
+    { path: '/math', name: 'math-lab', component: () => import('../pages/MathLabPage.vue') },
     { path: '/projects/:slug', name: 'project-case', component: () => import('../pages/ProjectCasePage.vue'), props: true },
     { path: '/blog/:slug', name: 'post', component: () => import('../pages/PostPage.vue'), props: true },
     { path: '/archives', name: 'archives', component: () => import('../pages/ArchivePage.vue') },

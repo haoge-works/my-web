@@ -21,5 +21,14 @@
     "status": "active",
     "repo": "https://github.com/haoge-works",
     "demo": "http://100.66.247.91/"
+  },
+  {
+    "name": "小学数学闯关（微信小程序）",
+    "summary": "1–6 年级 42 个知识点按前置依赖连成闯关地图：142 条公式各配一张纯 CSS 画的图解（44 种模板），42 套原生出题器支撑基础/挑战/拓展三档练习，练习、错题本、统计全部离线跑在本地。",
+    "tags": ["微信小程序", "JavaScript", "CSS 图解", "教育软件"],
+    "status": "done",
+    "repo": "https://github.com/haoge-works/Mathematics_Learning",
+    "case": "elementary-math-miniprogram",
+    "demo": "/math"
   }
 ]

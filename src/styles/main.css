@@ -1296,3 +1296,292 @@ a:hover {
     gap: 2px;
   }
 }
+
+/* ---------- 小学数学图解（/math） ---------- */
+
+.math-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.84em;
+  color: var(--muted);
+  margin-bottom: 16px;
+}
+
+.math-back {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.math-back:hover {
+  color: var(--fg);
+}
+
+.math-kp-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  border-left: 5px solid var(--border);
+  padding: 2px 0 2px 16px;
+  margin-bottom: 28px;
+}
+
+.math-kp-icon {
+  font-size: 2em;
+  line-height: 1.2;
+}
+
+.math-kp-name {
+  margin: 0 0 6px;
+  font-size: 1.5em;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.math-kp-summary {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9em;
+  line-height: 1.7;
+}
+
+.math-block {
+  margin-bottom: 30px;
+}
+
+.math-block-title {
+  margin: 0 0 12px;
+  font-size: 1.02em;
+  font-weight: 600;
+}
+
+.math-block-hint {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 0.82em;
+}
+
+.math-formula {
+  border: 1px solid var(--border);
+  background: var(--card);
+  border-radius: 10px;
+  padding: 12px 15px;
+  margin-bottom: 10px;
+}
+
+.math-formula--open {
+  border-color: var(--muted);
+}
+
+.math-formula-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.math-formula-text {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.92em;
+  background: none;
+  padding: 0;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.math-formula-btn {
+  flex: 0 0 auto;
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--muted);
+  font-size: 0.78em;
+  padding: 3px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.math-formula-btn:hover {
+  color: var(--fg);
+  border-color: var(--muted);
+}
+
+.math-formula-note {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 0.86em;
+  line-height: 1.7;
+}
+
+.math-formula--open .math-formula-note {
+  margin-bottom: 12px;
+}
+
+.math-example {
+  border: 1px solid var(--border);
+  background: var(--card);
+  border-radius: 10px;
+  padding: 14px 16px;
+  font-size: 0.9em;
+  line-height: 1.8;
+}
+
+.math-example-q {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+
+.math-example-steps {
+  margin: 0 0 8px;
+  padding-left: 20px;
+  color: var(--muted);
+}
+
+.math-example-a {
+  margin: 0;
+  color: var(--fg);
+}
+
+.math-tip {
+  margin: 0;
+  border-left: 3px solid var(--border);
+  padding-left: 12px;
+  color: var(--muted);
+  font-size: 0.9em;
+  line-height: 1.8;
+}
+
+.math-foot {
+  margin: 32px 0 0;
+  font-size: 0.86em;
+}
+
+.math-foot a {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.math-foot a:hover {
+  color: var(--fg);
+}
+
+.math-grade-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 20px 0 24px;
+}
+
+.math-grade-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--muted);
+  font-size: 0.82em;
+  padding: 4px 13px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.math-grade-btn:hover {
+  color: var(--fg);
+  border-color: var(--muted);
+}
+
+.math-grade-btn--on {
+  color: var(--bg);
+  background: var(--fg);
+  border-color: var(--fg);
+}
+
+.math-grade-group {
+  margin-bottom: 26px;
+}
+
+.math-grade-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 0 12px;
+  font-size: 1.02em;
+  font-weight: 600;
+}
+
+.math-grade-count {
+  color: var(--muted);
+  font-size: 0.76em;
+  font-weight: 400;
+}
+
+.math-kp-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
+
+.math-kp-card {
+  appearance: none;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas:
+    'icon name'
+    'sum sum'
+    'meta meta';
+  align-items: center;
+  gap: 4px 10px;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--border);
+  background: var(--card);
+  border-radius: 10px;
+  padding: 12px 14px;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.math-kp-card:hover {
+  border-color: var(--muted);
+}
+
+.math-kp-card-icon {
+  grid-area: icon;
+  font-size: 1.2em;
+}
+
+.math-kp-card-name {
+  grid-area: name;
+  font-weight: 600;
+  font-size: 0.95em;
+}
+
+.math-kp-card-sum {
+  grid-area: sum;
+  color: var(--muted);
+  font-size: 0.82em;
+  line-height: 1.6;
+}
+
+.math-kp-card-meta {
+  grid-area: meta;
+  color: var(--muted);
+  font-size: 0.74em;
+  opacity: 0.85;
+}
+
+@media (max-width: 560px) {
+  .math-kp-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .math-formula-head {
+    flex-wrap: wrap;
+  }
+}

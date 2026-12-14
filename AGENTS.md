@@ -47,6 +47,8 @@ npm run preview
   - 长文扩展（lightbox 等）：`useMarkdownBody.ts` 是文章页/案例页共用的正文增强层（TOC/复制按钮/**图片点击放大 lightbox**——给正文 img 挂 click，全局覆盖层 `body > .img-lightbox` 单例、Esc/点击关闭、unmount 清理），两个页面共用一份 `contentBody` ref；**给文章贴了图即自动生效，无需额外配置**。
   - 标签聚合页 `TagsPage.vue`（路由 `/tags`，导航「标签」）：`posts.ts` 之外的纯派生视图（按标签归组、篇文章数排序），标签标题链接回 `/blog?tag=xxx` 过滤列表。
 
+- **小学数学图解 `/math`（2026-12 新增）**：`MathLabPage.vue`（列表态 + `?kp=` 详情态）+ `MathDemo.vue`（图解渲染）+ `src/math/`。数据与图解逻辑都是从**小程序仓库 `F:\Mathematics_Learning`** 移植来的：`src/math/knowledge.js` = `miniprogram/data/knowledge.js` 原样复制、只把末尾 `module.exports` 改成 `export`（数据源在小程序那边，改内容要改小程序再同步，别直接改本站这份）；`src/math/demo-model.js` = `components/demo/demo.js` 去掉 Component 壳、`prep()` 改成纯函数 `buildDemo(spec)`；`src/math/demo.css` = `demo.wxss` 整份包进 `.math-demo` 作用域；`MathDemo.vue` 模板 = `demo.wxml` 机械转换（`view→div`、`text→span`、`wx:if→v-if`、`wx:for→v-for`）。**单位换算规则：750rpx = 100cqw**（容器 `container-type: inline-size`），小程序逻辑 `px` = `0.26667cqw`，模板里统一走 `ru()`/`calc()` —— 别把 cqw 改回固定 px，否则桌面端图元与文字比例会脱节。图解**固定浅色「练习纸」表面**，深浅模式只有一层描边差异（44 种图的配色不为深色重做）。页面按路由懒加载，数据不进主包；新增/改动图解后要临时把 142 个 spec 全渲染出来逐类核对再删临时页。项目卡片的 `demo` 字段支持站内路径（`/` 开头时 `ProjectGrid` 用 `RouterLink`），`/math` 已加进 `gen-feed.mjs` 的 sitemap 清单。
+
 - 后台服务（`npm run admin` / `npm run dev`）**agent 不驻留**：只在验证需要时临时启动，任务结束立即按端口（5174/5173）杀进程收尾；需要时由用户自己激活。改 `scripts/admin.mjs` 后的重启同理，由用户自己完成。
 - **面板安全闸门**（2026-12 加固）：①所有请求校验 `Host` 必须在监听地址白名单内（127.0.0.1 / Tailscale IP / localhost / 主机名），防 DNS rebinding——**换监听方式（如走 MagicDNS 域名访问）要同步加白名单**；②变更请求（POST/PUT/DELETE）必须带 `X-Admin: 1` 头（面板内 `apiFetch` 统一加），跨站页面带自定义头会触发预检而被拦，挡住 CSRF；③请求体上限 2MB；④`repo`/`source` 只收 http(s)，站点 `links.url` 额外允许 `mailto:`（邮箱），渲染侧 `src/markdown-meta.ts` 的 `httpUrlOrEmpty` 与 `src/site.ts` 再兜一层；⑤5xx 只回通用文案，详细错误进 console。
 

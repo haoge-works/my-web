@@ -33,8 +33,12 @@ defineProps<{
           target="_blank"
           rel="noopener noreferrer"
         >GitHub</a>
+        <RouterLink
+          v-if="project.demo && project.demo.startsWith('/')"
+          :to="project.demo"
+        >在线预览</RouterLink>
         <a
-          v-if="project.demo"
+          v-else-if="project.demo"
           :href="project.demo"
           target="_blank"
           rel="noopener noreferrer"

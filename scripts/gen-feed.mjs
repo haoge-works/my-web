@@ -122,7 +122,7 @@ async function main() {
     .sort((a, b) => b.date.localeCompare(a.date))
   const lastModified = [posts[0]?.date, showcases[0]?.date].filter(Boolean).sort().reverse()[0] ?? ''
 
-  const paths = ['', 'blog/', 'tags/', 'archives/', 'projects/', 'about/', ...posts.map(p => `blog/${p.slug}/`), ...showcases.map(s => `projects/${s.slug}/`)]
+  const paths = ['', 'blog/', 'tags/', 'archives/', 'projects/', 'math/', 'about/', ...posts.map(p => `blog/${p.slug}/`), ...showcases.map(s => `projects/${s.slug}/`)]
 
   /* feed.xml：RSS 2.0 + 自引用 */
   const feed = `<?xml version="1.0" encoding="UTF-8"?>
